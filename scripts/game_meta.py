@@ -36,6 +36,7 @@ TYPES = (
     "game-design",
     "narrative",
     "ui",
+    "audio",
     "code",
     "other",
 )
@@ -53,7 +54,7 @@ GAME_FIELDS = {
 ENTRY_REQUIRED = ("id", "type", "title", "status", "date", "summary")
 ENTRY_OPTIONAL = ("source", "decided_by")
 MAX_SCAN_BYTES = 2_000_000
-FOLDER_NAMES = ("code", "art", "design", "narrative", "ui")
+FOLDER_NAMES = ("code", "art", "audio", "design", "narrative", "ui")
 # Agents, skills and roles work on every game, so no game's details belong here.
 SHARED_AGENT_DIRS = (".claude", "roles")
 EXPORT_NAME = "GAME_RECORD.md"
