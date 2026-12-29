@@ -7,6 +7,8 @@ Commands:
   which PATH                the game that owns a file
   new CODE --summary TEXT   start a record for a new game
   add CODE --id ... --type ... --title ... --status ...
+  sync CODE COPY            bring changes from another copy of the record into
+                            this one
   rename OLD NEW            change a code name
   export CODE WORKSPACE     give the record to the MCP server's roles
   check                     find broken records, leaks between games, and
@@ -371,6 +373,59 @@ def rename(root: Path, old: str, new: str) -> list[str]:
     return files_mentioning(root, game, old)
 
 
+def sync(
+    root: Path, code: str, copy: Path, take: tuple[str, ...] = ()
+) -> tuple[list[str], list[str]]:
+    """Merge another copy of a record into this one; return (changes, conflicts).
+
+    The entry with the later date wins. Nothing here is ever removed, and this
+    machine keeps its own root and folders. Two different entries with the same date
+    are a conflict: the one here stays unless its id is in take.
+    """
+    game = load(root, code)
+    try:
+        other = json.loads(copy.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise RecordError(f"{copy} cannot be read: {error}") from error
+    if problems := validate(other, code):
+        raise RecordError(f"{copy}: " + "; ".join(problems))
+    changes, conflicts = [], []
+    if other["summary"] != game["summary"]:
+        if "summary" in take:
+            game["summary"] = other["summary"]
+            changes.append("changed the game's summary")
+        else:
+            conflicts.append("summary")
+    for name, path in other["folders"].items():
+        if name not in game["folders"]:
+            game["folders"][name] = path
+            changes.append(f"added folder {name}")
+    for term in other["private_terms"]:
+        if term not in game["private_terms"]:
+            game["private_terms"].append(term)
+            changes.append(f"added private term {term}")
+    places = {entry["id"]: index for index, entry in enumerate(game["entries"])}
+    for entry in other["entries"]:
+        name = entry["id"]
+        if name not in places:
+            game["entries"].append(entry)
+            changes.append(f"added {name}")
+            continue
+        here = game["entries"][places[name]]
+        if entry == here:
+            continue
+        if name in take or entry["date"] > here["date"]:
+            game["entries"][places[name]] = entry
+            changes.append(f"updated {name}")
+        elif entry["date"] == here["date"]:
+            conflicts.append(name)
+    if changes:
+        path = record_path(root, code)
+        path.with_suffix(".json.bak").write_bytes(path.read_bytes())
+        save(root, game)
+    return changes, conflicts
+
+
 def export(root: Path, code: str, workspace: Path) -> Path:
     """Write the record where the MCP server's memory resource can read it."""
     game = load(root, code)
@@ -443,6 +498,16 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     command = commands.add_parser("rename", help="change a code name")
     command.add_argument("old")
     command.add_argument("new")
+    command = commands.add_parser("sync", help="merge another copy into this one")
+    command.add_argument("code")
+    command.add_argument("copy", type=Path)
+    command.add_argument(
+        "--take",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="use the other copy's version of this entry, or of 'summary'; repeatable",
+    )
     command = commands.add_parser("add", help="add an entry, or replace one by id")
     command.add_argument("code")
     command.add_argument("--id", required=True)
@@ -482,6 +547,16 @@ def run(arguments: argparse.Namespace, root: Path) -> int:
         print(f"Renamed {arguments.old} to {arguments.new}.")
         for path in left:
             print(f"Still uses the old name: {path}")
+    elif arguments.command == "sync":
+        changes, conflicts = sync(
+            root, arguments.code, arguments.copy, tuple(arguments.take)
+        )
+        for change in changes:
+            print(change)
+        for name in conflicts:
+            print(f"CONFLICT: {name} differs; kept the one here (--take {name})")
+        print(f"{len(changes)} change(s), {len(conflicts)} conflict(s)")
+        return 1 if conflicts else 0
     elif arguments.command == "add":
         game = load(root, arguments.code)
         entry = {

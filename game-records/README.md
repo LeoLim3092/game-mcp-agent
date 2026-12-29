@@ -20,11 +20,30 @@ python3 scripts/game_meta.py new CODE --summary "One line about the game"
 python3 scripts/game_meta.py add CODE --id boss-idea --type proposal \
     --title "First boss" --status proposed --summary "One line" \
     --source design/first-boss.md
+python3 scripts/game_meta.py sync CODE path/to/other/CODE.json
 python3 scripts/game_meta.py rename OLD NEW
 python3 scripts/game_meta.py check
 ```
 
 `add` with an id that already exists replaces that entry.
+
+## One master, on the owner's computer
+
+The record on the owner's computer is the master. Agents work there, or bring their
+changes back to it. For work elsewhere, the owner keeps a shared copy in a private
+place outside Git.
+
+1. Elsewhere, copy the shared copy to `game-records/CODE.json` and work as usual.
+2. Run `sync CODE SHARED_COPY`, so you have what others added meanwhile. Then copy
+   your `game-records/CODE.json` over the shared copy.
+3. On the owner's computer, run `sync CODE SHARED_COPY`, then `check`. Copy the
+   result back over the shared copy.
+
+`sync` changes only the record in this checkout, and saves the old one as
+`CODE.json.bak`. For each entry the later date wins. When two versions have the same
+date, it keeps the one here and reports a conflict: compare them, then run it again
+with `--take ID` to use the other one. It never removes an entry, so mark an old one
+`superseded` instead of deleting it. It keeps this computer's `root` and folder paths.
 
 ## Keeping games apart
 
