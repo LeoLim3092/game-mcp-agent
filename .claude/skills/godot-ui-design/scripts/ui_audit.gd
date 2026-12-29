@@ -108,7 +108,7 @@ func _check_text(screen: String, c: Control, text: String) -> void:
 	var px := c.get_theme_font_size("font_size")
 	if px < min_font:
 		_add(screen, "ERROR", "small_font", c, "%d px, minimum is %d" % [px, min_font])
-	var wraps: bool = c is Label and c.autowrap_mode != TextServer.AUTOWRAP_OFF
+	var wraps: bool = (c is Label or c is Button) and c.autowrap_mode != TextServer.AUTOWRAP_OFF
 	if not wraps:
 		var need := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		if need > c.size.x + 1.0:
@@ -171,6 +171,9 @@ func _in_scroll(c: Node) -> bool:
 ## Colour behind a control's text: its own and its ancestors' flat style boxes,
 ## composited over the window background. Artwork behind the UI is not measured.
 func _background(c: Control) -> Color:
+	# A wide outline is what the letters are read against, whatever lies behind them.
+	if c is Label and c.get_theme_constant("outline_size") >= 4:
+		return Color(c.get_theme_color("font_outline_color"), 1.0)
 	var layers: Array[Color] = []
 	var n: Node = c
 	while n is Control:
@@ -179,8 +182,9 @@ func _background(c: Control) -> Color:
 			sb = n.get_theme_stylebox("pressed" if n.button_pressed else "normal")
 		elif n is Panel or n is PanelContainer:
 			sb = n.get_theme_stylebox("panel")
-		if sb is StyleBoxFlat:
-			layers.append(sb.bg_color)
+		# A style box with its own drawing code counts too when it names its fill as `bg_color`.
+		if sb and sb.get("bg_color") is Color:
+			layers.append(sb.get("bg_color"))
 		n = n.get_parent()
 	var out := background
 	for i in range(layers.size() - 1, -1, -1):
