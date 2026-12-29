@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import subprocess
 import tempfile
 import unittest
@@ -152,6 +153,38 @@ class GameMetaTests(unittest.TestCase):
         for line in (1, 5):
             self.assertNotIn(f"artist.md:{line} ", text)
 
+    def test_sync_takes_newer_entries_and_reports_conflicts(self):
+        self.two_games()
+        self.add("iron-comet", "--date", "2026-01-02")
+        record = game_meta.record_path(self.root, "iron-comet")
+        before = record.read_bytes()
+        copy = self.games / "copy.json"
+
+        def sync(date, summary, *extra):
+            record.write_bytes(before)
+            game = json.loads(before)
+            game["root"] = "../elsewhere"
+            game["entries"][0].update(date=date, summary=summary)
+            game["entries"].append({**game["entries"][0], "id": "new"})
+            copy.write_text(json.dumps(game), encoding="utf-8")
+            code, _ = self.run_cli("sync", "iron-comet", str(copy), *extra)
+            return code, game_meta.load(self.root, "iron-comet")
+
+        for date, extra, code, summary in (
+            ("2026-01-03", (), 0, "Paint"),
+            ("2026-01-01", (), 0, "Pixels"),
+            ("2026-01-02", (), 1, "Pixels"),
+            ("2026-01-02", ("--take", "look"), 0, "Paint"),
+        ):
+            with self.subTest(date=date, extra=extra):
+                result, game = sync(date, "Paint", *extra)
+                self.assertEqual(result, code)
+                self.assertEqual(game["entries"][0]["summary"], summary)
+                self.assertEqual(game["entries"][1]["id"], "new")
+                self.assertEqual(game["root"], "../iron-comet")
+        self.assertEqual(record.with_suffix(".json.bak").read_bytes(), before)
+        self.assertEqual(self.run_cli("sync", "blue-fox", str(copy))[0], 2)
+
     def test_export_never_replaces_another_games_record(self):
         self.two_games()
         self.add("iron-comet")
@@ -193,6 +226,7 @@ class GameMetaTests(unittest.TestCase):
             ).returncode
 
         self.assertTrue(ignored("game-records/some-game.json"))
+        self.assertTrue(ignored("game-records/some-game.json.bak"))
         self.assertFalse(ignored("game-records/README.md"))
 
 
