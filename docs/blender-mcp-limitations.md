@@ -1,7 +1,8 @@
 # Blender MCP capabilities and limitations
 
 This document describes the current `run_blender_script` implementation. Limits
-are operator-controlled settings, not arguments an agent can override.
+are operator-controlled settings, not arguments an agent can override. For modeling in
+an open Blender window, see [live Blender](live-blender-mcp.md).
 
 ## How it works
 
